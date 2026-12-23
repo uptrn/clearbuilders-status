@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clear Builders USA status</title>
+<meta name="description" content="Live status of the Clear Builders USA website, login, database and email.">
+<link rel="icon" href="favicon.png">
+<style>
+  @font-face { font-family: Archivo; src: url(Archivo-latin.woff2) format("woff2"); font-weight: 100 900; font-stretch: 100% 125%; font-display: swap; }
+  :root { --navy: #002570; --ink: #1b2440; --muted: #566080; --line: #d9e0ee; --up: #1f7a45; --degraded: #b56a00; --down: #b3261e; --none: #dfe5f0; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 16px/1.55 Archivo, system-ui, sans-serif; color: var(--ink); background: #fff; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+  header .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-block: 22px; }
+  header img { height: 44px; display: block; }
+  a { color: var(--navy); text-underline-offset: 3px; }
+  a:focus-visible { outline: 3px solid #2490eb; outline-offset: 3px; border-radius: 2px; }
+  .now { background: var(--navy); color: #fff; padding: 44px 0 40px; border-bottom: 8px solid var(--none); }
+  .now.up { border-color: var(--up); } .now.degraded { border-color: var(--degraded); } .now.down { border-color: var(--down); }
+  h1 { font-size: clamp(30px, 6vw, 46px); line-height: 1.08; font-weight: 750; font-stretch: 118%; letter-spacing: -.01em; text-wrap: balance; }
+  .now p { margin-top: 12px; color: #d3def5; }
+  h2 { font-size: 22px; font-weight: 700; font-stretch: 112%; margin: 48px 0 6px; }
+  .part { padding: 20px 0; border-bottom: 1px solid var(--line); }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+  .row strong { font-size: 18px; }
+  .state { font-weight: 650; white-space: nowrap; }
+  .state.up { color: var(--up); } .state.degraded { color: var(--degraded); } .state.down { color: var(--down); } .state.unknown { color: var(--muted); }
+  .small { color: var(--muted); font-size: 14px; }
+  .bars { display: flex; gap: 2px; height: 34px; margin: 12px 0 6px; }
+  .bars i { flex: 1; min-width: 0; border-radius: 2px; background: var(--none); }
+  .bars .up { background: var(--up); } .bars .degraded { background: var(--degraded); } .bars .down { background: var(--down); }
+  .incident { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  footer { margin-top: 56px; padding: 26px 0 48px; border-top: 1px solid var(--line); }
+  @media (max-width: 560px) { .bars i:nth-child(-n+45) { display: none; } .d90 { display: none; } }
+  @media (min-width: 561px) { .d45 { display: none; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a href="https://clearbuildersusa.com" aria-label="Clear Builders USA home page"><img src="logo.svg" alt="Clear Builders USA"></a>
+  <a href="mailto:support@clearbuildersusa.com">Contact support</a>
+</div></header>
+<main>
+  <div class="now" id="now"><div class="wrap" role="status"><h1 id="headline">Loading the current status</h1><p id="checked"></p></div></div>
+  <div class="wrap">
+    <h2>Services</h2>
+    <div id="parts"></div>
+    <h2>Past problems</h2>
+    <div id="incidents"></div>
+  </div>
+</main>
+<footer><div class="wrap small">This page runs on separate servers, so it stays up if our website goes down. Checks run about every 10 minutes, so very short problems may not appear.</div></footer>
+<noscript><div class="wrap">Turn on JavaScript to see the status, or write to support@clearbuildersusa.com.</div></noscript>
+<script>
+const PARTS = {
+  website: ["Website", "clearbuildersusa.com opens"],
+  login: ["Login", "The login page opens"],
+  database: ["Database", "Your saved work can be reached"],
+  email: ["Email", "As reported by Resend, the service that sends our email"],
+};
+const WORDS = { up: "Working", degraded: "Partly working", down: "Not working", unknown: "Not known" };
+const DAY = 86400000, LATE_MIN = 60;
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const nyDay = (d) => d.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const time = (iso) => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" }) + " New York time";
+const length = (a, b) => { const m = Math.max(1, Math.round((new Date(b) - new Date(a)) / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+
+function show(data) {
+  const age = (Date.now() - new Date(data.updated)) / 60000;
+  const states = Object.keys(PARTS).map((id) => data.components[id]?.state ?? "unknown");
+  const bad = Object.keys(PARTS).filter((id) => ["down", "degraded"].includes(data.components[id]?.state));
+  let head, tone;
+  // Old results must never look like a green light.
+  if (!data.updated || age > LATE_MIN) [head, tone] = ["Checks are delayed, so the current status is not known", "unknown"];
+  else if (bad.length) [head, tone] = [`Problem with: ${bad.map((id) => PARTS[id][0].toLowerCase()).join(", ")}`, states.includes("down") ? "down" : "degraded"];
+  else if (states.includes("unknown")) [head, tone] = ["No problems found, but some checks gave no answer", "unknown"];
+  else [head, tone] = ["Everything is working", "up"];
+  $("headline").textContent = head;
+  $("now").className = `now ${tone}`;
+  $("checked").textContent = data.updated ? `Last checked ${time(data.updated)}` : "";
+  document.title = `${head} | Clear Builders USA status`;
+
+  const today = new Date(nyDay(new Date()) + "T12:00:00Z").getTime();
+  $("parts").replaceChildren(...Object.entries(PARTS).map(([id, [name, about]]) => {
+    const c = data.components[id] ?? { state: "unknown", days: {} };
+    const state = age > LATE_MIN ? "unknown" : c.state;
+    const box = el("div", "part"), row = el("div", "row"), bars = el("div", "bars"), foot = el("div", "row small");
+    row.append(el("strong", "", name), el("span", `state ${state}`, WORDS[state]));
+    let up = 0, all = 0, days = 0;
+    for (let n = 89; n >= 0; n--) {
+      const key = new Date(today - n * DAY).toISOString().slice(0, 10), d = c.days[key], bar = el("i");
+      if (d) {
+        const total = d.up + d.bad; up += d.up; all += total; days++;
+        bar.className = d.bad === 0 ? "up" : d.bad / total > 0.1 ? "down" : "degraded";
+        bar.title = `${key}: ${d.bad ? `${d.bad} of ${total} checks failed` : "no problems"}`;
+      } else bar.title = `${key}: not checked`;
+      bars.append(bar);
+    }
+    // Never round a day with a problem up to 100%.
+    const pct = all ? Math.floor((up / all) * 10000) / 100 : null;
+    const sum = all ? `${pct}% of checks passed in ${days === 1 ? "1 day" : `${days} days`}` : "No checks yet";
+    bars.setAttribute("role", "img"); bars.setAttribute("aria-label", `${name}, last 90 days: ${sum}`);
+    foot.append(el("span", "d90", "90 days ago"), el("span", "d45", "45 days ago"), el("span", "", sum), el("span", "", "Today"));
+    box.append(row, el("p", "small", about), bars, foot);
+    return box;
+  }));
+
+  const list = data.incidents.map((i) => {
+    const box = el("div", "incident");
+    box.append(el("strong", "", `${PARTS[i.component]?.[0] ?? i.component}: ${WORDS[i.state].toLowerCase()}`),
+      el("p", "small", i.end ? `${time(i.start)}, for about ${length(i.start, i.end)}` : `Started ${time(i.start)}, not fixed yet`));
+    if (i.note) box.append(el("p", "", i.note));
+    return box;
+  });
+  $("incidents").replaceChildren(...(list.length ? list : [el("p", "small", "No problems recorded since checks began.")]));
+}
+const load = () => fetch("data.json", { cache: "no-store" }).then((r) => { if (!r.ok) throw r; return r.json(); }).then(show)
+  .catch(() => { $("headline").textContent = "The status could not be loaded"; $("now").className = "now"; $("checked").textContent = "Reload the page, or write to support@clearbuildersusa.com."; });
+load();
+setInterval(load, 120000);
+</script>
+</body>
+</html>
