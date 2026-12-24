@@ -1,8 +1,8 @@
 {
- "updated": "2026-12-24T19:21:41.366Z",
+ "updated": "2026-12-24T20:39:14.023Z",
  "components": {
   "website": {
-   "state": "up",
+   "state": "down",
    "days": {
     "2026-12-23": {
      "up": 4,
@@ -10,12 +10,12 @@
     },
     "2026-12-24": {
      "up": 3,
-     "bad": 0
+     "bad": 1
     }
    }
   },
   "login": {
-   "state": "up",
+   "state": "down",
    "days": {
     "2026-12-23": {
      "up": 4,
@@ -23,12 +23,12 @@
     },
     "2026-12-24": {
      "up": 3,
-     "bad": 0
+     "bad": 1
     }
    }
   },
   "database": {
-   "state": "up",
+   "state": "unknown",
    "days": {
     "2026-12-23": {
      "up": 4,
@@ -48,11 +48,26 @@
      "bad": 0
     },
     "2026-12-24": {
-     "up": 3,
+     "up": 4,
      "bad": 0
     }
    }
   }
  },
- "incidents": []
+ "incidents": [
+  {
+   "component": "login",
+   "state": "down",
+   "start": "2026-12-24T20:39:14.023Z",
+   "end": null,
+   "note": ""
+  },
+  {
+   "component": "website",
+   "state": "down",
+   "start": "2026-12-24T20:39:14.023Z",
+   "end": null,
+   "note": ""
+  }
+ ]
 }
