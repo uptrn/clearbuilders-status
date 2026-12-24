@@ -25,7 +25,7 @@
   .row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
   .row strong { font-size: 18px; }
   .state { font-weight: 650; white-space: nowrap; }
-  .state.up { color: var(--up); } .state.degraded { color: var(--degraded); } .state.down { color: var(--down); } .state.unknown { color: var(--muted); }
+  .state.up { color: var(--up); } .state.degraded { color: var(--degraded); } .state.down { color: var(--down); } .state.unknown, .state.checking { color: var(--muted); }
   .small { color: var(--muted); font-size: 14px; }
   .bars { display: flex; gap: 2px; height: 34px; margin: 12px 0 6px; }
   .bars i { flex: 1; min-width: 0; border-radius: 2px; background: var(--none); }
@@ -50,7 +50,7 @@
     <div id="incidents"></div>
   </div>
 </main>
-<footer><div class="wrap small">This page runs on separate servers, so it stays up if our website goes down. Checks run about every 10 minutes, so very short problems may not appear.</div></footer>
+<footer><div class="wrap small">This page runs on separate servers, so it stays up if our website goes down. It checks the website, login, database and email when you open it, and again every 2 minutes. The history comes from separate checks a few times a day, so short problems may not appear there.</div></footer>
 <noscript><div class="wrap">Turn on JavaScript to see the status, or write to support@clearbuildersusa.com.</div></noscript>
 <script>
 const PARTS = {
@@ -59,35 +59,33 @@ const PARTS = {
   database: ["Database", "Your saved work can be reached"],
   email: ["Email", "As reported by Resend, the service that sends our email"],
 };
-const WORDS = { up: "Working", degraded: "Partly working", down: "Not working", unknown: "Not known" };
-const DAY = 86400000, LATE_MIN = 60;
+const WORDS = { up: "Working", degraded: "Partly working", down: "Not working", unknown: "Not known", checking: "Checking" };
+const DAY = 86400000;
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const nyDay = (d) => d.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 const time = (iso) => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" }) + " New York time";
 const length = (a, b) => { const m = Math.max(1, Math.round((new Date(b) - new Date(a)) / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 
-function show(data) {
-  const age = (Date.now() - new Date(data.updated)) / 60000;
-  const states = Object.keys(PARTS).map((id) => data.components[id]?.state ?? "unknown");
-  const bad = Object.keys(PARTS).filter((id) => ["down", "degraded"].includes(data.components[id]?.state));
+// `now` is the result of live(), or nothing while it is still running.
+function show(data, now) {
+  const state = (id) => (now ? now[id] : "checking");
+  const states = Object.keys(PARTS).map(state), bad = Object.keys(PARTS).filter((id) => ["down", "degraded"].includes(state(id)));
   let head, tone;
-  // Old results must never look like a green light.
-  if (!data.updated || age > LATE_MIN) [head, tone] = ["Checks are delayed, so the current status is not known", "unknown"];
+  if (!now) [head, tone] = ["Checking the current status", "unknown"];
   else if (bad.length) [head, tone] = [`Problem with: ${bad.map((id) => PARTS[id][0].toLowerCase()).join(", ")}`, states.includes("down") ? "down" : "degraded"];
   else if (states.includes("unknown")) [head, tone] = ["No problems found, but some checks gave no answer", "unknown"];
   else [head, tone] = ["Everything is working", "up"];
   $("headline").textContent = head;
   $("now").className = `now ${tone}`;
-  $("checked").textContent = data.updated ? `Last checked ${time(data.updated)}` : "";
+  $("checked").textContent = now ? `Checked ${time(new Date())}` : "This takes a few seconds.";
   document.title = `${head} | Clear Builders USA status`;
 
   const today = new Date(nyDay(new Date()) + "T12:00:00Z").getTime();
   $("parts").replaceChildren(...Object.entries(PARTS).map(([id, [name, about]]) => {
-    const c = data.components[id] ?? { state: "unknown", days: {} };
-    const state = age > LATE_MIN ? "unknown" : c.state;
+    const c = data.components[id] ?? { days: {} };
     const box = el("div", "part"), row = el("div", "row"), bars = el("div", "bars"), foot = el("div", "row small");
-    row.append(el("strong", "", name), el("span", `state ${state}`, WORDS[state]));
+    row.append(el("strong", "", name), el("span", `state ${state(id)}`, WORDS[state(id)]));
     let up = 0, all = 0, days = 0;
     for (let n = 89; n >= 0; n--) {
       const key = new Date(today - n * DAY).toISOString().slice(0, 10), d = c.days[key], bar = el("i");
@@ -110,14 +108,45 @@ function show(data) {
   const list = data.incidents.map((i) => {
     const box = el("div", "incident");
     box.append(el("strong", "", `${PARTS[i.component]?.[0] ?? i.component}: ${WORDS[i.state].toLowerCase()}`),
-      el("p", "small", i.end ? `${time(i.start)}, for about ${length(i.start, i.end)}` : `Started ${time(i.start)}, not fixed yet`));
+      el("p", "small", i.end ? `${time(i.start)}, for about ${length(i.start, i.end)}` : `Started ${time(i.start)}, ${state(i.component) === "up" ? "working again now" : "not fixed yet"}`));
     if (i.note) box.append(el("p", "", i.note));
     return box;
   });
   $("incidents").replaceChildren(...(list.length ? list : [el("p", "small", "No problems recorded since checks began.")]));
 }
-const load = () => fetch("data.json", { cache: "no-store" }).then((r) => { if (!r.ok) throw r; return r.json(); }).then(show)
-  .catch(() => { $("headline").textContent = "The status could not be loaded"; $("now").className = "now"; $("checked").textContent = "Reload the page, or write to support@clearbuildersusa.com."; });
+// The saved checks run only a few times a day, so the current status is asked from here, in the visitor's browser.
+const ask = (url) => fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30000) });
+const soon = () => new Promise((r) => setTimeout(r, 5000));
+async function twice(check) { if (await check()) return true; await soon(); return check(); } // one bad answer can be a hiccup
+async function live() {
+  const site = "https://clearbuildersusa.com";
+  let db;
+  const [website, login, email] = await Promise.all([
+    // 503 is still an answer: the website works, the database does not.
+    twice(() => ask(`${site}/api/health`).then((r) => r.json()).then((h) => { db = h.db; return true; }).catch(() => false)),
+    twice(() => ask(`${site}/login`).then((r) => r.ok).catch(() => false)),
+    ask("https://resend-status.com/api/v2/summary.json").then((r) => r.json()).then(({ components }) => {
+      const s = components.find((c) => c.name === "Single Email")?.status;
+      return !s ? "unknown" : s === "operational" ? "up" : s === "major_outage" ? "down" : "degraded";
+    }).catch(() => "unknown"),
+  ]);
+  return { website: website ? "up" : "down", login: login ? "up" : "down", database: !db ? "unknown" : db === "ok" ? "up" : "down", email };
+}
+let shown = false;
+async function load() {
+  let data;
+  try {
+    const r = await fetch("data.json", { cache: "no-store" });
+    if (!r.ok) throw r;
+    data = await r.json();
+  } catch { // no connection here, so a failed check would say nothing about our website
+    $("headline").textContent = "The status could not be loaded"; $("now").className = "now"; $("checked").textContent = "Reload the page, or write to support@clearbuildersusa.com.";
+    return;
+  }
+  if (!shown) show(data);
+  show(data, await live());
+  shown = true;
+}
 load();
 setInterval(load, 120000);
 </script>
